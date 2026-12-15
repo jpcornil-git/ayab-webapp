@@ -3,12 +3,12 @@
   "version": "1.0.0",
   "description": "Web-based control software for AYAB knitting machines",
   "type": "module",
-  "files": [
-    "dist",
-    "assets"
-  ],
   "scripts": {
-    "build": "tsc",
+    "clean": "rm -rf dist",
+    "build:app": "esbuild src/app.ts --outfile=dist/app.js --bundle --platform=browser --minify --format=esm --target=es2022",
+    "build:main": "esbuild src/main.ts --outfile=dist/main.js --bundle --platform=browser --minify --format=esm --target=es2022 --external:./app.js",
+    "build": "npm run clean && npm run build:app && npm run build:main",
+    "build_dev": "npm run clean && tsc",
     "serve": "python3 -m http.server 8000",
     "typecheck": "tsc --noEmit"
   },
@@ -23,6 +23,7 @@
   "author": "AYAB Contributors",
   "license": "AGPL-3.0",
   "devDependencies": {
+    "esbuild": "^0.24.0",
     "typescript": "^5.0.0"
   },
   "dependencies": {
