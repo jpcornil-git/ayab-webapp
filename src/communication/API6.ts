@@ -28,6 +28,12 @@ export interface ParsedFrame {
     arg1: number;
 }
 
+export interface CnfInfoMessage {
+    apiVersion: number;
+    fwVersion: string;
+    fwVersionSuffix: string | null;
+}
+
 export interface indStateMessage {
   token: number;
   error: number;
@@ -75,6 +81,7 @@ function compute_crc(data: Uint8Array): number {
     return crc & 0xff;
 }
 
+// API6 class handles the AYAB API6 protocol, including SLIP encoding/decoding and message parsing.
 export class API6 extends EventEmitter {
     private comm: Communication;
     private receiveBuffer: Uint8Array = new Uint8Array(0);
@@ -87,7 +94,9 @@ export class API6 extends EventEmitter {
         this.comm.on('data', (data: Uint8Array) => this.handleData(data));
     }
 
-    // Extract SLIP frames and emit 'frame' events
+    // handleData extracts SLIP frames and emits 'frame' events
+    // @param {Uint8Array} data - The raw data received from the communication layer
+    // Emits 'frame' events for each complete SLIP frame extracted
     private handleData(data: Uint8Array) {
         // Append to internal buffer
         this.receiveBuffer = concatUint8Arrays(this.receiveBuffer, data);
@@ -113,7 +122,9 @@ export class API6 extends EventEmitter {
         return this.comm.write(encoded);
     }
 
-    // Parse an API6 message similar to Python parse_API6
+    // api_parse_message parses a received message and returns the token and arg1.
+    // @param {Uint8Array | null} msg - The received message to parse
+    // @returns {ParsedFrame} - An object containing the original message, token, and arg1
     api_parse_message(msg: Uint8Array | null): ParsedFrame {
         if (msg === null || msg.length === 0) throw new Error('Empty message cannot be parsed');
         const first = msg[0];
@@ -127,6 +138,26 @@ export class API6 extends EventEmitter {
         return { msg, token: Token.unknown, arg1: 0 };
     }
 
+    // Parse a cnfInfo message
+    // @param {Uint8Array} msg - The cnfInfo message to parse
+    // @returns {CnfInfoMessage | null} - The parsed cnfInfo message or null if invalid
+    parseCnfInfoMessage(msg: Uint8Array) : CnfInfoMessage | null {
+        if (msg.length < 5) {
+            return null;
+        }
+
+        const [major, minor, patch] = msg.slice(2, 5);
+        const nullTerminatorIndex = Math.min(msg.indexOf(0, 5), msg.length - 2);
+        return {
+            apiVersion: msg[1],
+            fwVersion: `${major}.${minor}.${patch}`,
+            fwVersionSuffix: nullTerminatorIndex !== -1 ? String.fromCharCode(...msg.slice(5, nullTerminatorIndex)) : null,
+        };
+    }
+
+    // Parse an indState message
+    // @param {Uint8Array} msg - The indState message to parse
+    // @returns {indStateMessage | null} - The parsed indState message or null if invalid
     parseIndStateMessage(msg: Uint8Array): indStateMessage | null {
         if (msg.length < 13) {
             return null;
@@ -150,12 +181,18 @@ export class API6 extends EventEmitter {
         };
     }
 
-    // API6 helper methods
+    // api_req_info sends a reqInfo message to the knitting machine to request device information.
+    // @returns {Promise<void>} - A promise that resolves when the message is sent
     async api_req_info(): Promise<void> {
         const msg = new Uint8Array([Token.reqInfo]);
         await this.api_write(msg, false);
     }
 
+    // api_req_start sends a reqStart message to the knitting machine with the specified parameters.
+    // @param {number} start_needle - The starting needle position
+    // @param {number} stop_needle - The stopping needle position
+    // @param {boolean} continuous_reporting - Whether to enable continuous reporting
+    // @param {boolean} hardware_beep - Whether to enable hardware beep on completion
     async api_req_start(start_needle: number, stop_needle: number, continuous_reporting: boolean, hardware_beep: boolean): Promise<void> {
         const data: number[] = [];
         data.push(Token.reqStart as unknown as number);
@@ -167,6 +204,11 @@ export class API6 extends EventEmitter {
         await this.api_write(msg);
     }
 
+    // api_cnf_start sends a cnfStart message to the knitting machine with the specified parameters.
+    // @param {number} start_needle - The starting needle position
+    // @param {number} stop_needle - The stopping needle position
+    // @param {boolean} continuous_reporting - Whether continuous reporting is enabled
+    // @param {boolean} hardware_beep - Whether hardware beep on completion is enabled
     async api_req_init(machineValue: number): Promise<void> {
         const data: number[] = [];
         data.push(Token.reqInit as unknown as number);
@@ -175,6 +217,11 @@ export class API6 extends EventEmitter {
         await this.api_write(msg);
     }
 
+    // api_cnf_line sends a cnfLine message to the knitting machine with the specified parameters.
+    // @param {number} line_number - The line number being sent
+    // @param {number} color - The color value for the line
+    // @param {boolean} last_line - Whether this is the last line in the pattern
+    // @param {Uint8Array} line_pattern - The pattern data for the line
     async api_cnf_line(line_number: number, color: number, last_line: boolean, line_pattern: Uint8Array): Promise<void> {
         const data: number[] = [];
         data.push(Token.cnfLine as unknown as number);

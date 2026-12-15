@@ -5,7 +5,7 @@
 import { MachineTypeMap, MachineWidthMap, BedMode } from '../shared/machine.types.js';
 import { KnittingConfig, MachineState, MachineStatus, colorToString } from '../shared/states.types.js';
 import { Communication } from '../shared/communication.types..js';
-import { API6, Token, ParsedFrame } from '../communication/API6.js';
+import { API6, Token, ParsedFrame, CnfInfoMessage } from '../communication/API6.js';
 import { EventEmitter } from '../utils/EventEmitter.js';
 import { AudioPlayer } from '../utils/AudioPlayer.js';
 import { PatternContainer, OrderModeBy } from './PatternContainer.js';
@@ -347,7 +347,8 @@ export class KnittingMachine extends EventEmitter {
         if (!cnfInfoFrame) {
             throw this.frameTimeoutError('cnfInfo');
         }
-        console.log('Received cnfInfo, device version:', cnfInfoFrame.arg1);
+        const info : CnfInfoMessage | null = this.api.parseCnfInfoMessage(cnfInfoFrame.msg!);
+        console.log(`Received cnfInfo, api v${info?.apiVersion}, fw v${info?.fwVersion}${info?.fwVersionSuffix ? ` (${info.fwVersionSuffix})` : ''}`);
 
         // Send init and wait for confirmation
         const machineId = MachineTypeMap[config.machine];
@@ -365,7 +366,7 @@ export class KnittingMachine extends EventEmitter {
         }
 
         console.info(
-            "Please start machine. (Set the carriage to mode KC-I" +
+            "Please start machine. (Set the carriage to mode KC-I " +
             "or KC-II and move the carriage over the left turn mark)."
         );
         // Wait for indState (device ready) before sending req_start
