@@ -1,0 +1,70 @@
+name: 'Release webapp'
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build and package release zips
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          package_variant() {
+            local script_name="$1"
+            local variant_name="$2"
+            local stage_dir="stage-${variant_name}"
+            local zip_name="app-${TAG}-${variant_name}.zip"
+
+            rm -rf dist "${stage_dir}"
+            npm run "${script_name}"
+
+            mkdir -p "${stage_dir}"
+            cp index.html "${stage_dir}/"
+            cp -r assets "${stage_dir}/"
+            cp -r dist "${stage_dir}/"
+
+            (
+              cd "${stage_dir}"
+              zip -r "../${zip_name}" index.html assets dist
+            )
+          }
+
+          package_variant "build_dev" "dev"
+          package_variant "build" "prod"
+
+      - name: Create draft release with generated notes
+        uses: softprops/action-gh-release@v3
+        with:
+          fail_on_unmatched_files: true
+          files: |
+            app-${{ github.ref_name }}-prod.zip
+            app-${{ github.ref_name }}-dev.zip
+          generate_release_notes: true
+          draft: true

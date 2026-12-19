@@ -5,6 +5,9 @@ on:
   push:
     branches: ['main']
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -16,23 +19,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: 'Checkout Code'
-        uses: actions/checkout@v5
-      - name: 'Setup Node'
-        uses: actions/setup-node@v6
+        uses: actions/checkout@v7
         with:
-          node-version-file: 'package.json'
+          persist-credentials: false
+      - name: 'Setup Node'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: 'npm'
       - name: 'Build Website'
-        run: npm ci && npm run build
-      - name: Prepare Pages directory
+        run: npm ci && npm run typecheck && npm run build
+      - name: 'Prepare Pages directory'
         run: |
+          rm -rf _site
           mkdir -p _site
           cp index.html _site/
           cp -r dist _site/
-          cp -r assets _site/        
+          cp -r assets _site/
       - name: 'Upload artifact'
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-pages-artifact@v5
         with:
-          path: ./_site    
+          path: ./_site
   # Deploy Job
   deploy:
     name: 'Deploy'
@@ -47,4 +54,4 @@ jobs:
     steps:
       - name: 'Deploy to GitHub Pages'
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
